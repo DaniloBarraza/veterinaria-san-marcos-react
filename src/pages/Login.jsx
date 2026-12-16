@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { useAuth } from '../context/AuthContext';
 
@@ -16,6 +16,13 @@ function Login() {
   const [password, setPassword] = useState('');
   const { iniciarSesion } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.state?.sesionExpirada) {
+      mostrarAdvertencia('Tu sesión expiró, inicia sesión de nuevo.');
+    }
+  }, [location.state]);
 
   function manejarIniciarSesion() {
     if (!usuario.trim() || !password.trim()) {
@@ -24,14 +31,8 @@ function Login() {
     }
 
     iniciarSesion(usuario.trim(), password.trim())
-      .then((encontrado) => {
-        if (!encontrado) {
-          mostrarError('Usuario o contraseña incorrectos.');
-          return;
-        }
-        navigate('/inicio');
-      })
-      .catch(() => mostrarError('No se pudo conectar con el servidor.'));
+      .then(() => navigate('/inicio'))
+      .catch((error) => mostrarError(error.message || 'No se pudo conectar con el servidor.'));
   }
 
   return (

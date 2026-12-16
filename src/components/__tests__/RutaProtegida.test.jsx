@@ -30,7 +30,7 @@ test('redirige al login si no hay usuario con sesión iniciada', () => {
   expect(screen.queryByText('Pantalla de citas')).not.toBeInTheDocument();
 });
 
-test('redirige a inicio si el usuario no tiene permiso sobre ese módulo', () => {
+test('redirige a No autorizado si el usuario no tiene permiso sobre ese módulo', () => {
   sessionStorage.setItem(
     'usuarioActivo',
     JSON.stringify({
@@ -45,7 +45,7 @@ test('redirige a inicio si el usuario no tiene permiso sobre ese módulo', () =>
     <MemoryRouter initialEntries={['/reportes']}>
       <AuthProvider>
         <Routes>
-          <Route path="/inicio" element={<div>Pantalla de inicio</div>} />
+          <Route path="/no-autorizado" element={<div>Pantalla de no autorizado</div>} />
           <Route
             path="/reportes"
             element={
@@ -59,6 +59,6 @@ test('redirige a inicio si el usuario no tiene permiso sobre ese módulo', () =>
     </MemoryRouter>
   );
 
-  expect(screen.getByText('Pantalla de inicio')).toBeInTheDocument();
+  expect(screen.getByText('Pantalla de no autorizado')).toBeInTheDocument();
   expect(screen.queryByText('Pantalla de reportes')).not.toBeInTheDocument();
 });

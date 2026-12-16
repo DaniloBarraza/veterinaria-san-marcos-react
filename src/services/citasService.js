@@ -1,44 +1,39 @@
-const API_URL = 'http://localhost:8080/api/citas';
+import { fetchAutenticado } from './httpCliente';
 
-function headersAutenticados(extra = {}) {
-  const guardado = sessionStorage.getItem('usuarioActivo');
-  const token = guardado ? JSON.parse(guardado).token : null;
-  return {
-    ...extra,
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
+const RUTA = '/api/citas';
 
 export async function obtenerCitas() {
-  const res = await fetch(API_URL, { headers: headersAutenticados() });
-  if (!res.ok) throw new Error('No se pudieron obtener las citas');
+  const res = await fetchAutenticado(RUTA);
   return res.json();
 }
 
 export async function crearCita(cita) {
-  const res = await fetch(API_URL, {
+  const res = await fetchAutenticado(RUTA, {
     method: 'POST',
-    headers: headersAutenticados({ 'Content-Type': 'application/json' }),
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(cita),
   });
-  if (!res.ok) throw new Error('No se pudo crear la cita');
   return res.json();
 }
 
 export async function actualizarCita(id, cita) {
-  const res = await fetch(`${API_URL}/${id}`, {
+  const res = await fetchAutenticado(`${RUTA}/${id}`, {
     method: 'PUT',
-    headers: headersAutenticados({ 'Content-Type': 'application/json' }),
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(cita),
   });
-  if (!res.ok) throw new Error('No se pudo actualizar la cita');
+  return res.json();
+}
+
+export async function cambiarEstadoCita(id, estado) {
+  const res = await fetchAutenticado(`${RUTA}/${id}/estado`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ estado }),
+  });
   return res.json();
 }
 
 export async function eliminarCitaApi(id) {
-  const res = await fetch(`${API_URL}/${id}`, {
-    method: 'DELETE',
-    headers: headersAutenticados(),
-  });
-  if (!res.ok) throw new Error('No se pudo eliminar la cita');
+  await fetchAutenticado(`${RUTA}/${id}`, { method: 'DELETE' });
 }

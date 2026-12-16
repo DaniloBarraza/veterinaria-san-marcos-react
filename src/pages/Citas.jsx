@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Swal from 'sweetalert2';
 import Sidebar from '../components/Sidebar';
-import { obtenerCitas, crearCita, actualizarCita, eliminarCitaApi } from '../services/citasService';
+import { obtenerCitas, crearCita, actualizarCita, cambiarEstadoCita, eliminarCitaApi } from '../services/citasService';
 
 function mostrarAdvertencia(mensaje) {
   Swal.fire({ icon: 'warning', title: 'Faltan datos', text: mensaje, confirmButtonColor: '#1d6fa5' });
@@ -19,7 +19,7 @@ function badgeEstado(estado) {
       return 'bg-success';
     case 'CONFIRMADA':
       return 'bg-primary';
-    case 'INASISTENCIA':
+    case 'CANCELADA':
       return 'bg-danger';
     default:
       return 'bg-secondary';
@@ -38,7 +38,7 @@ function Citas() {
     setCargando(true);
     obtenerCitas()
       .then((datos) => setCitas(datos))
-      .catch(() => Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo conectar con el servidor de citas.', confirmButtonColor: '#1d6fa5' }))
+      .catch((error) => Swal.fire({ icon: 'error', title: 'Error', text: error.message || 'No se pudo conectar con el servidor de citas.', confirmButtonColor: '#1d6fa5' }))
       .finally(() => setCargando(false));
   }
 
@@ -74,27 +74,37 @@ function Citas() {
     setMostrarModal(false);
   }
 
-  function guardarCita() {
-    const { dueno, mascota, tipo, motivo, fecha, horario } = form;
+  async function guardarCita() {
+    const { dueno, mascota, tipo, motivo, fecha, horario, estado } = form;
 
     if (!dueno.trim() || !mascota.trim() || !tipo || !motivo || !fecha || !horario) {
       mostrarAdvertencia('Completa todos los campos para agendar la cita.');
       return;
     }
 
-    const promesa = editandoId === null ? crearCita(form) : actualizarCita(editandoId, form);
+    const datosCita = { dueno, mascota, tipo, motivo, fecha, horario };
 
-    promesa
-      .then(() => {
-        mostrarExito(editandoId === null
-          ? `Cita creada correctamente para ${mascota} el ${fecha} a las ${horario}.`
-          : `Cita actualizada correctamente para ${mascota}.`);
-        setMostrarModal(false);
-        setForm(FORM_VACIO);
-        setEditandoId(null);
-        cargarCitas();
-      })
-      .catch(() => Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo guardar la cita.', confirmButtonColor: '#1d6fa5' }));
+    try {
+      if (editandoId === null) {
+        await crearCita(datosCita);
+      } else {
+        await actualizarCita(editandoId, datosCita);
+        const estadoOriginal = citas.find((c) => c.id === editandoId)?.estado;
+        if (estado && estado !== estadoOriginal) {
+          await cambiarEstadoCita(editandoId, estado);
+        }
+      }
+
+      mostrarExito(editandoId === null
+        ? `Cita creada correctamente para ${mascota} el ${fecha} a las ${horario}.`
+        : `Cita actualizada correctamente para ${mascota}.`);
+      setMostrarModal(false);
+      setForm(FORM_VACIO);
+      setEditandoId(null);
+      cargarCitas();
+    } catch (error) {
+      Swal.fire({ icon: 'error', title: 'Error', text: error.message || 'No se pudo guardar la cita.', confirmButtonColor: '#1d6fa5' });
+    }
   }
 
   function eliminarCita(cita) {
@@ -114,7 +124,7 @@ function Citas() {
             mostrarExito('Cita eliminada correctamente.');
             cargarCitas();
           })
-          .catch(() => Swal.fire({ icon: 'error', title: 'Error', text: 'No se pudo eliminar la cita.', confirmButtonColor: '#1d6fa5' }));
+          .catch((error) => Swal.fire({ icon: 'error', title: 'Error', text: error.message || 'No se pudo eliminar la cita.', confirmButtonColor: '#1d6fa5' }));
       }
     });
   }
@@ -281,11 +291,19 @@ function Citas() {
                   </div>
                   <div className="col-md-4">
                     <label htmlFor="citaEstado" className="form-label">Estado</label>
-                    <select className="form-select" id="citaEstado" name="citaEstado" value={form.estado} onChange={actualizarCampo('estado')}>
+                    <select
+                      className="form-select"
+                      id="citaEstado"
+                      name="citaEstado"
+                      value={form.estado}
+                      onChange={actualizarCampo('estado')}
+                      disabled={editandoId === null}
+                      title={editandoId === null ? 'Las citas nuevas siempre se crean como Pendiente' : undefined}
+                    >
                       <option value="PENDIENTE">Pendiente</option>
                       <option value="CONFIRMADA">Confirmada</option>
                       <option value="ATENDIDA">Atendida</option>
-                      <option value="INASISTENCIA">Inasistencia</option>
+                      <option value="CANCELADA">Cancelada</option>
                     </select>
                   </div>
                   <div className="col-md-6">
@@ -303,12 +321,12 @@ function Citas() {
                     <label htmlFor="citaHorario" className="form-label">Horario disponible</label>
                     <select className="form-select" id="citaHorario" name="citaHorario" value={form.horario} onChange={actualizarCampo('horario')}>
                       <option value="">Selecciona un horario</option>
-                      <option>09:00 hrs</option>
-                      <option>09:30 hrs</option>
-                      <option>10:30 hrs</option>
-                      <option>11:00 hrs</option>
-                      <option>15:00 hrs</option>
-                      <option>16:30 hrs</option>
+                      <option value="09:00:00">09:00 hrs</option>
+                      <option value="09:30:00">09:30 hrs</option>
+                      <option value="10:30:00">10:30 hrs</option>
+                      <option value="11:00:00">11:00 hrs</option>
+                      <option value="15:00:00">15:00 hrs</option>
+                      <option value="16:30:00">16:30 hrs</option>
                     </select>
                   </div>
                 </div>
