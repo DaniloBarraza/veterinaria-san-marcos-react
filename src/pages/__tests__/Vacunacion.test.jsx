@@ -3,13 +3,15 @@ import { MemoryRouter } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { AuthProvider } from '../../context/AuthContext';
 import Vacunacion from '../Vacunacion';
-import { registrarVacuna } from '../../services/vacunasService';
+import { obtenerVacunaciones, registrarVacuna } from '../../services/vacunasService';
 
-// Se simula (mock) el servicio que "guardaría" la vacuna en un backend real.
-// Como hoy no hay conexión a una base de datos, esto nos permite controlar
-// exactamente qué responde el servicio, sin esperar una llamada real.
+// Se simula (mock) el servicio que hablaría con el backend real, para no
+// depender de una conexión real en los tests.
 vi.mock('../../services/vacunasService', () => ({
+  obtenerVacunaciones: vi.fn(),
   registrarVacuna: vi.fn(),
+  actualizarVacunacion: vi.fn(),
+  eliminarVacunacionApi: vi.fn(),
 }));
 
 vi.mock('sweetalert2', () => ({
@@ -33,6 +35,7 @@ beforeEach(() => {
       modulos: ['inicio', 'fichas', 'vacunacion'],
     })
   );
+  obtenerVacunaciones.mockReset().mockResolvedValue([]);
   registrarVacuna.mockReset();
   Swal.fire.mockClear();
 });
@@ -41,7 +44,7 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-test('no llama al servicio si el formulario está incompleto', () => {
+test('no llama al servicio si el formulario está incompleto', async () => {
   render(
     <MemoryRouter>
       <AuthProvider>
@@ -50,6 +53,7 @@ test('no llama al servicio si el formulario está incompleto', () => {
     </MemoryRouter>
   );
 
+  fireEvent.click(await screen.findByRole('button', { name: /nueva vacuna/i }));
   fireEvent.click(screen.getByRole('button', { name: /guardar vacuna/i }));
 
   expect(registrarVacuna).not.toHaveBeenCalled();
@@ -57,7 +61,7 @@ test('no llama al servicio si el formulario está incompleto', () => {
 });
 
 test('llama al servicio (mock) con los datos del formulario y muestra éxito', async () => {
-  registrarVacuna.mockResolvedValueOnce({ ok: true, idVacuna: 123 });
+  registrarVacuna.mockResolvedValueOnce({ id: 1, mascota: 'Firulais' });
 
   render(
     <MemoryRouter>
@@ -67,16 +71,17 @@ test('llama al servicio (mock) con los datos del formulario y muestra éxito', a
     </MemoryRouter>
   );
 
+  fireEvent.click(await screen.findByRole('button', { name: /nueva vacuna/i }));
   llenarFormulario();
   fireEvent.click(screen.getByRole('button', { name: /guardar vacuna/i }));
 
   await waitFor(() => {
-    expect(registrarVacuna).toHaveBeenCalledWith({
+    expect(registrarVacuna).toHaveBeenCalledWith(expect.objectContaining({
       mascota: 'Firulais',
       tipo: 'Antirrábica',
       fechaAplicacion: '2026-01-10',
       proximaDosis: '2026-07-10',
-    });
+    }));
   });
 
   expect(Swal.fire).toHaveBeenCalledWith(expect.objectContaining({ icon: 'success' }));
@@ -93,6 +98,7 @@ test('si el servicio (mock) falla, se muestra un mensaje de error', async () => 
     </MemoryRouter>
   );
 
+  fireEvent.click(await screen.findByRole('button', { name: /nueva vacuna/i }));
   llenarFormulario();
   fireEvent.click(screen.getByRole('button', { name: /guardar vacuna/i }));
 

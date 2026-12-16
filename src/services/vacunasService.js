@@ -1,16 +1,30 @@
-// Simula una llamada a un backend real (por ejemplo, un fetch/axios a una API).
-// Hoy no existe conexión a una base de datos, así que esta función devuelve
-// una Promise con datos ficticios después de un pequeño retraso.
-// En los tests, esta función se reemplaza (mock) para no depender de un
-// backend real ni de tiempos de espera.
-export async function registrarVacuna(datosVacuna) {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({
-        ok: true,
-        idVacuna: Date.now(),
-        ...datosVacuna,
-      });
-    }, 300);
+import { fetchAutenticado } from './httpCliente';
+
+const RUTA = '/api/vacunaciones';
+
+export async function obtenerVacunaciones() {
+  const res = await fetchAutenticado(RUTA);
+  return res.json();
+}
+
+export async function registrarVacuna(vacunacion) {
+  const res = await fetchAutenticado(RUTA, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(vacunacion),
   });
+  return res.json();
+}
+
+export async function actualizarVacunacion(id, vacunacion) {
+  const res = await fetchAutenticado(`${RUTA}/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(vacunacion),
+  });
+  return res.json();
+}
+
+export async function eliminarVacunacionApi(id) {
+  await fetchAutenticado(`${RUTA}/${id}`, { method: 'DELETE' });
 }

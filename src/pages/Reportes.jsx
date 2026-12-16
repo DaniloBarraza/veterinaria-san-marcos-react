@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Swal from 'sweetalert2';
 import Sidebar from '../components/Sidebar';
+import { obtenerReportes, generarReporte, eliminarReporteApi } from '../services/reportesService';
 
 function mostrarAdvertencia(mensaje) {
   Swal.fire({ icon: 'warning', title: 'Faltan datos', text: mensaje, confirmButtonColor: '#1d6fa5' });
@@ -13,13 +14,31 @@ function mostrarExito(mensaje) {
 const FORM_VACIO = { desde: '', hasta: '', tipo: '' };
 
 function Reportes() {
+  const [reportes, setReportes] = useState([]);
+  const [cargando, setCargando] = useState(true);
   const [form, setForm] = useState(FORM_VACIO);
+  const [ultimoReporte, setUltimoReporte] = useState(null);
+
+  function cargarReportes() {
+    setCargando(true);
+    obtenerReportes()
+      .then((datos) => {
+        setReportes(datos);
+        if (datos.length > 0) setUltimoReporte(datos[datos.length - 1]);
+      })
+      .catch((error) => Swal.fire({ icon: 'error', title: 'Error', text: error.message || 'No se pudieron cargar los reportes.', confirmButtonColor: '#1d6fa5' }))
+      .finally(() => setCargando(false));
+  }
+
+  useEffect(() => {
+    cargarReportes();
+  }, []);
 
   function actualizarCampo(campo) {
     return (e) => setForm((prev) => ({ ...prev, [campo]: e.target.value }));
   }
 
-  function validarFormularioReportes() {
+  async function generar() {
     const { desde, hasta, tipo } = form;
 
     if (!desde || !hasta || !tipo) {
@@ -32,7 +51,38 @@ function Reportes() {
       return;
     }
 
-    mostrarExito(`Reporte de "${tipo}" generado correctamente.`);
+    try {
+      const reporte = await generarReporte({ tipo, desde, hasta });
+      setUltimoReporte(reporte);
+      mostrarExito(`Reporte de "${tipo}" generado correctamente.`);
+      setForm(FORM_VACIO);
+      cargarReportes();
+    } catch (error) {
+      Swal.fire({ icon: 'error', title: 'Error', text: error.message || 'No se pudo generar el reporte.', confirmButtonColor: '#1d6fa5' });
+    }
+  }
+
+  function eliminarReporte(reporte) {
+    Swal.fire({
+      icon: 'warning',
+      title: '¿Eliminar reporte?',
+      text: `Se eliminará el reporte "${reporte.tipo}" del historial.`,
+      showCancelButton: true,
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#c0392b',
+      cancelButtonColor: '#1d6fa5',
+    }).then((resultado) => {
+      if (resultado.isConfirmed) {
+        eliminarReporteApi(reporte.id)
+          .then(() => {
+            mostrarExito('Reporte eliminado correctamente.');
+            if (ultimoReporte?.id === reporte.id) setUltimoReporte(null);
+            cargarReportes();
+          })
+          .catch((error) => Swal.fire({ icon: 'error', title: 'Error', text: error.message || 'No se pudo eliminar el reporte.', confirmButtonColor: '#1d6fa5' }));
+      }
+    });
   }
 
   return (
@@ -45,9 +95,8 @@ function Reportes() {
         <header className="mb-4">
           <h1 className="text-primary fw-bold mb-1">Módulo de Reportes</h1>
           <p className="text-muted">
-            Estadísticas de atenciones por período: permite conocer pacientes nuevos,
-            consultas realizadas e inasistencias sin tener que contar fichas manualmente
-            en el archivador.
+            Estadísticas de atención por período, calculadas automáticamente por el
+            servidor a partir de los datos reales de Citas y Vacunación.
           </p>
         </header>
 
@@ -89,7 +138,7 @@ function Reportes() {
                 </select>
               </div>
               <div className="col-md-3">
-                <button type="button" className="btn btn-primary w-100" onClick={validarFormularioReportes}>
+                <button type="button" className="btn btn-primary w-100" onClick={generar}>
                   Generar reporte
                 </button>
               </div>
@@ -97,77 +146,91 @@ function Reportes() {
           </div>
         </section>
 
-        <section className="row g-4 mb-4">
-          <div className="col-md-3">
-            <article className="card shadow-sm text-center">
-              <div className="card-body">
-                <h3 className="h6 text-muted">Atenciones del mes</h3>
-                <p className="display-6 text-primary fw-bold mb-0">312</p>
-              </div>
-            </article>
-          </div>
-          <div className="col-md-3">
-            <article className="card shadow-sm text-center">
-              <div className="card-body">
-                <h3 className="h6 text-muted">Pacientes nuevos</h3>
-                <p className="display-6 text-primary fw-bold mb-0">28</p>
-              </div>
-            </article>
-          </div>
-          <div className="col-md-3">
-            <article className="card shadow-sm text-center">
-              <div className="card-body">
-                <h3 className="h6 text-muted">Inasistencias</h3>
-                <p className="display-6 text-primary fw-bold mb-0">20%</p>
-              </div>
-            </article>
-          </div>
-          <div className="col-md-3">
-            <article className="card shadow-sm text-center">
-              <div className="card-body">
-                <h3 className="h6 text-muted">Vacunas aplicadas</h3>
-                <p className="display-6 text-primary fw-bold mb-0">64</p>
-              </div>
-            </article>
-          </div>
-        </section>
+        {ultimoReporte && (
+          <section className="row g-4 mb-4">
+            <div className="col-md-3">
+              <article className="card shadow-sm text-center">
+                <div className="card-body">
+                  <h3 className="h6 text-muted">Atenciones</h3>
+                  <p className="display-6 text-primary fw-bold mb-0">{ultimoReporte.totalAtenciones}</p>
+                </div>
+              </article>
+            </div>
+            <div className="col-md-3">
+              <article className="card shadow-sm text-center">
+                <div className="card-body">
+                  <h3 className="h6 text-muted">Pacientes nuevos</h3>
+                  <p className="display-6 text-primary fw-bold mb-0">{ultimoReporte.pacientesNuevos}</p>
+                </div>
+              </article>
+            </div>
+            <div className="col-md-3">
+              <article className="card shadow-sm text-center">
+                <div className="card-body">
+                  <h3 className="h6 text-muted">Inasistencias</h3>
+                  <p className="display-6 text-primary fw-bold mb-0">{ultimoReporte.inasistencias}</p>
+                </div>
+              </article>
+            </div>
+            <div className="col-md-3">
+              <article className="card shadow-sm text-center">
+                <div className="card-body">
+                  <h3 className="h6 text-muted">Vacunas aplicadas</h3>
+                  <p className="display-6 text-primary fw-bold mb-0">{ultimoReporte.vacunasAplicadas}</p>
+                </div>
+              </article>
+            </div>
+          </section>
+        )}
 
         <section className="card shadow-sm">
           <div className="card-body">
-            <h2 className="h5 text-primary mb-3">Detalle de atenciones</h2>
+            <h2 className="h5 text-primary mb-3">Historial de reportes generados</h2>
             <div className="table-responsive">
               <table className="table table-hover align-middle">
                 <thead>
                   <tr>
-                    <th>Fecha</th>
-                    <th>Mascota</th>
-                    <th>Motivo</th>
-                    <th>Veterinario</th>
-                    <th>Estado</th>
+                    <th>Tipo</th>
+                    <th>Desde</th>
+                    <th>Hasta</th>
+                    <th>Atenciones</th>
+                    <th>Pacientes nuevos</th>
+                    <th>Inasistencias</th>
+                    <th>Vacunas</th>
+                    <th>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>05-09-2026</td>
-                    <td>Firulais</td>
-                    <td>Consulta general</td>
-                    <td>Dr. Soto</td>
-                    <td><span className="badge bg-success">Atendida</span></td>
-                  </tr>
-                  <tr>
-                    <td>05-09-2026</td>
-                    <td>Michi</td>
-                    <td>Vacunación</td>
-                    <td>Dra. Rivas</td>
-                    <td><span className="badge bg-success">Atendida</span></td>
-                  </tr>
-                  <tr>
-                    <td>04-09-2026</td>
-                    <td>Rocky</td>
-                    <td>Desparasitación</td>
-                    <td>Dr. Soto</td>
-                    <td><span className="badge bg-danger">Inasistencia</span></td>
-                  </tr>
+                  {reportes.map((r) => (
+                    <tr key={r.id}>
+                      <td>{r.tipo}</td>
+                      <td>{r.desde}</td>
+                      <td>{r.hasta}</td>
+                      <td>{r.totalAtenciones}</td>
+                      <td>{r.pacientesNuevos}</td>
+                      <td>{r.inasistencias}</td>
+                      <td>{r.vacunasAplicadas}</td>
+                      <td>
+                        <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => eliminarReporte(r)}>
+                          Eliminar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {!cargando && reportes.length === 0 && (
+                    <tr>
+                      <td colSpan="8" className="text-center text-muted py-4">
+                        Todavía no se ha generado ningún reporte.
+                      </td>
+                    </tr>
+                  )}
+                  {cargando && (
+                    <tr>
+                      <td colSpan="8" className="text-center text-muted py-4">
+                        Cargando historial de reportes...
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
